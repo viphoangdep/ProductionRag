@@ -1,7 +1,4 @@
-"""Factory reranker model (CrossEncoder)."""
+"""Factory reranker model (CrossEncoder). Re-exports from unified factory."""
+from core.models.factory import create_reranker_model
 
-
-def create_reranker_model(spec: str):
-    from sentence_transformers import CrossEncoder  # lazy: kéo TF, chỉ load lúc warmup
-
-    return CrossEncoder(spec)
+__all__ = ["create_reranker_model"]

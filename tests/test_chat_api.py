@@ -17,7 +17,10 @@ async def _no_lifespan(app):
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    import web.deps as deps
+    monkeypatch.setattr(deps, "warmup", lambda: {})
+    monkeypatch.setattr(deps, "close", lambda: None)
     from main import create_app  # import trong fixture: main set env trước khi import ML
 
     app = create_app()

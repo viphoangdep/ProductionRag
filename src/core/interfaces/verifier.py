@@ -17,9 +17,8 @@ class BaseGroundingVerifier(ABC):
         is_simple_query: bool = False,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Verify the factual alignment of the answer with citations and context.
-
-        Returns:
-            Dictionary containing verification results (is_grounded, grounding_score, etc.).
-        """
+        """Verify the factual alignment of the answer with citations and context."""
         raise NotImplementedError
+
+
+__all__ = ["BaseGroundingVerifier"]

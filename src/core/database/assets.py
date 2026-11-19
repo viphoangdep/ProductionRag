@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from core.exception.errors import AppError, ErrorCode
-from core.interfaces.asset_store import BaseAssetStore
+from core.interfaces import BaseAssetStore
 
 
 class AssetService(BaseAssetStore):

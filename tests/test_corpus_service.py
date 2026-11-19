@@ -53,3 +53,39 @@ def test_task_failure_tracking():
     assert status["status"] == "FAILED"
     assert "Docling conversion error" in status["error"]
 
+
+def test_cumulative_merge_outputs(tmp_path):
+    import json
+    from infra.corpus_pipeline import merge_outputs
+
+    # Giả lập tài liệu A trong per_doc
+    doc_a = tmp_path / "per_doc" / "doc_a"
+    doc_a.mkdir(parents=True)
+    (doc_a / "chunks_metadata.json").write_text(json.dumps([{"chunk_id": "doc_a-001"}]), encoding="utf-8")
+    (doc_a / "images_metadata.json").write_text("[]", encoding="utf-8")
+    (doc_a / "tables_metadata.json").write_text("[]", encoding="utf-8")
+    (doc_a / "section_nodes.json").write_text(json.dumps({"root_id": "root_a", "nodes": {}}), encoding="utf-8")
+
+    # Lần 1: merge doc_a
+    merge_outputs(tmp_path, [{"slug": "doc_a"}])
+    chunks = json.loads((tmp_path / "chunks_metadata.json").read_text(encoding="utf-8"))
+    assert len(chunks) == 1
+    assert chunks[0]["chunk_id"] == "doc_a-001"
+
+    # Giả lập tài liệu B trong per_doc sau đó
+    doc_b = tmp_path / "per_doc" / "doc_b"
+    doc_b.mkdir(parents=True)
+    (doc_b / "chunks_metadata.json").write_text(json.dumps([{"chunk_id": "doc_b-001"}]), encoding="utf-8")
+    (doc_b / "images_metadata.json").write_text("[]", encoding="utf-8")
+    (doc_b / "tables_metadata.json").write_text("[]", encoding="utf-8")
+    (doc_b / "section_nodes.json").write_text(json.dumps({"root_id": "root_b", "nodes": {}}), encoding="utf-8")
+
+    # Lần 2: merge chỉ truyền doc_b trong results, nhưng hàm phải tích lũy cả doc_a lẫn doc_b
+    manifest = merge_outputs(tmp_path, [{"slug": "doc_b"}])
+    chunks = json.loads((tmp_path / "chunks_metadata.json").read_text(encoding="utf-8"))
+    assert len(chunks) == 2
+    assert {c["chunk_id"] for c in chunks} == {"doc_a-001", "doc_b-001"}
+    assert "doc_a" in manifest
+    assert "doc_b" in manifest
+
+

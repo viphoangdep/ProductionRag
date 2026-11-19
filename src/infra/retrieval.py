@@ -1,20 +1,19 @@
-"""Infra adapters: Qdrant, Weaviate, and CrossEncoder conforming to core interfaces."""
+"""Infra adapters: Qdrant, Weaviate, and CrossEncoder conforming to core interfaces and langchain-qdrant."""
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Sequence
 
-from core.interfaces.reranker import BaseReranker
-from core.interfaces.retriever import BaseRetriever
 from langchain_core.documents import Document
+from langchain_core.documents.compressor import BaseDocumentCompressor
+from langchain_core.retrievers import BaseRetriever
+from qdrant_client import models
 
 log = logging.getLogger("ai-service")
 
 
-def build_ancestor_filter(node_id: str):
+def build_ancestor_filter(node_id: str) -> models.Filter:
     """Qdrant filter lấy cả subtree (dùng kèm hybrid_search)."""
-    from qdrant_client import models  # lazy: heavy dep only at runtime
-
     return models.Filter(
         should=[
             models.FieldCondition(key="metadata.section_id", match=models.MatchValue(value=node_id)),
@@ -23,12 +22,10 @@ def build_ancestor_filter(node_id: str):
     )
 
 
-def to_qdrant_filter(filter_spec: Any):
+def to_qdrant_filter(filter_spec: Any) -> models.Filter | None:
     """Translates provider-agnostic SearchFilter, dict, or models.Filter into Qdrant models.Filter."""
     if filter_spec is None:
         return None
-
-    from qdrant_client import models
 
     if isinstance(filter_spec, models.Filter):
         return filter_spec
@@ -61,35 +58,67 @@ def to_qdrant_filter(filter_spec: Any):
     return None
 
 
-def hybrid_search(vector_store, query: str, k: int, qdrant_filter=None) -> list:
-    from qdrant_client import models  # lazy: heavy dep only at runtime
-
-    # Check if vector store supports hybrid fusion query
-    try:
-        return vector_store.similarity_search_with_score(
-            query=query,
-            k=k,
-            filter=qdrant_filter,
-            hybrid_fusion=models.FusionQuery(fusion=models.Fusion.DBSF),
-        )
-    except (TypeError, AttributeError):
-        return vector_store.similarity_search_with_score(
-            query=query,
-            k=k,
-            filter=qdrant_filter,
-        )
-
-
 class QdrantRetriever(BaseRetriever):
-    """Retriever adapter trên hybrid Qdrant vector store. Đổi ở core/container.py."""
+    """Retriever adapter leveraging langchain-qdrant native hybrid search and LangChain interfaces."""
 
-    def __init__(self, vector_store):
-        self.vector_store = vector_store
+    model_config = {"arbitrary_types_allowed": True, "extra": "allow"}
+    vector_store: Any = None
 
-    def search(self, query: str, k: int, filter=None, qdrant_filter=None) -> list:
+    def __init__(self, vector_store: Any, **kwargs: Any):
+        super().__init__(vector_store=vector_store, **kwargs)
+
+    def _get_relevant_documents(self, query: str, *, run_manager: Any = None) -> list[Document]:
+        """Implement LangChain's abstract method by delegating to search()."""
+        results = self.search(query, k=4)
+        return [doc for doc, _ in results] if results and isinstance(results[0], tuple) else results
+
+    def search(
+        self,
+        query: str,
+        k: int,
+        filter: Any = None,
+        qdrant_filter: Any = None,
+    ) -> list[tuple[Document, float]]:
+        """Retrieve documents with relevance scores via native hybrid fusion."""
         active_filter = filter if filter is not None else qdrant_filter
         q_filter = to_qdrant_filter(active_filter)
-        return hybrid_search(self.vector_store, query, k, q_filter)
+        try:
+            return self.vector_store.similarity_search_with_score(
+                query=query,
+                k=k,
+                filter=q_filter,
+                hybrid_fusion=models.FusionQuery(fusion=models.Fusion.DBSF),
+            )
+        except (TypeError, AttributeError):
+            return self.vector_store.similarity_search_with_score(
+                query=query,
+                k=k,
+                filter=q_filter,
+            )
+
+    def as_langchain_retriever(
+        self,
+        k: int = 10,
+        filter: Any = None,
+        search_type: str = "similarity",
+    ):
+        """Return native LangChain VectorStoreRetriever (Runnable) leveraging langchain-qdrant."""
+        q_filter = to_qdrant_filter(filter)
+        search_kwargs: dict[str, Any] = {"k": k}
+        if q_filter is not None:
+            search_kwargs["filter"] = q_filter
+        if hasattr(self.vector_store, "as_retriever"):
+            return self.vector_store.as_retriever(search_type=search_type, search_kwargs=search_kwargs)
+        raise NotImplementedError("Underlying vector_store does not support as_retriever")
+
+    def invoke(self, input: str, config: Any = None, **kwargs: Any) -> list[Document]:
+        """LangChain Runnable compatibility: returns list of Document objects."""
+        if kwargs.get("filter") is not None or kwargs.get("k") is not None:
+            k = kwargs.get("k", 10)
+            filter_spec = kwargs.get("filter")
+            results = self.search(input, k=k, filter=filter_spec)
+            return [doc for doc, _ in results] if results and isinstance(results[0], tuple) else results
+        return super().invoke(input, config=config, **kwargs)
 
 
 class WeaviateRetriever(BaseRetriever):
@@ -99,9 +128,17 @@ class WeaviateRetriever(BaseRetriever):
     Translates provider-agnostic SearchFilter into Weaviate where filter.
     """
 
-    def __init__(self, vector_store, alpha: float = 0.5):
-        self.vector_store = vector_store
-        self.alpha = alpha
+    model_config = {"arbitrary_types_allowed": True, "extra": "allow"}
+    vector_store: Any = None
+    alpha: float = 0.5
+
+    def __init__(self, vector_store: Any, alpha: float = 0.5, **kwargs: Any):
+        super().__init__(vector_store=vector_store, alpha=alpha, **kwargs)
+
+    def _get_relevant_documents(self, query: str, *, run_manager: Any = None) -> list[Document]:
+        """Implement LangChain's abstract method by delegating to search()."""
+        results = self.search(query, k=4)
+        return [doc for doc, _ in results] if results and isinstance(results[0], tuple) else results
 
     def _translate_filter(self, filter_spec: Any) -> dict | None:
         if filter_spec is None:
@@ -161,18 +198,35 @@ class WeaviateRetriever(BaseRetriever):
             return self.vector_store.similarity_search(query=query, k=k, filter=where_filter)
         return []
 
+    def invoke(self, input: str, config: Any = None, **kwargs: Any) -> list[Document]:
+        """LangChain Runnable compatibility: returns list of Document objects."""
+        if kwargs.get("filter") is not None or kwargs.get("k") is not None:
+            k = kwargs.get("k", 4)
+            results = self.search(input, k=k, filter=kwargs.get("filter"))
+            return [doc for doc, _ in results] if results and isinstance(results[0], tuple) else results
+        return super().invoke(input, config=config, **kwargs)
 
-class CrossEncoderReranker(BaseReranker):
+
+class CrossEncoderReranker(BaseDocumentCompressor):
     """Reranker adapter trên CrossEncoder model. Đổi ở core/container.py."""
 
-    def __init__(self, reranker):
-        self.reranker = reranker
+    model_config = {"arbitrary_types_allowed": True, "extra": "allow"}
+    reranker: Any = None
+
+    def __init__(self, reranker: Any, **kwargs: Any):
+        super().__init__(reranker=reranker, **kwargs)
 
     def rerank(self, query_norm: str, docs: list) -> list[tuple[Any, float]]:
-        return rerank(self.reranker, query_norm, docs)
+        pairs = [(query_norm, d.page_content) for d in docs]
+        scores = self.reranker.predict(pairs)
+        return sorted(zip(docs, scores), key=lambda x: x[1], reverse=True)
 
-
-def rerank(reranker, query_norm: str, docs: list) -> list[tuple[Any, float]]:
-    pairs = [(query_norm, d.page_content) for d in docs]
-    scores = reranker.predict(pairs)
-    return sorted(zip(docs, scores), key=lambda x: x[1], reverse=True)
+    def compress_documents(
+        self,
+        documents: Sequence[Document],
+        query: str,
+        callbacks: Any = None,
+    ) -> Sequence[Document]:
+        """Implement LangChain's abstract compression method by delegating to rerank()."""
+        scored = self.rerank(query, list(documents))
+        return [doc for doc, _ in scored]

@@ -84,6 +84,45 @@ GROUNDING_VERIFY_PROMPT = (
     '  "is_grounded": true or false,\n'
     '  "grounding_score": float between 0.0 and 1.0,\n'
     '  "unsupported_claims": ["list of sentences or claims in answer not supported by context, if any"],\n'
-    '  "cited_chunk_ids": ["list of chunk_id strings explicitly cited in answer"]\n'
+    '  "cited_chunk_ids": ["list of actual chunk_id strings from the context headers (e.g. Basic_Photography_... or Z7Z6...) that support the answer, do NOT use CTX labels"]\n'
     '}}\n'
+)
+
+DOC_GRADER_PROMPT = (
+    "You are a document relevance grader assessing whether a retrieved document chunk is relevant to a user query.\n"
+    "Query: {query}\n\n"
+    "Document Chunk:\n{document}\n\n"
+    "Respond with ONLY a JSON object in this format:\n"
+    "{{\n"
+    '  "is_relevant": true or false,\n'
+    '  "relevance_score": float between 0.0 and 1.0,\n'
+    '  "reason": "short explanation"\n'
+    "}}\n"
+)
+
+CRAG_REWRITE_PROMPT = (
+    "You are a search query optimizer for a technical product manual RAG system.\n"
+    "The initial search for the following query failed to retrieve relevant documents:\n"
+    "Original Query: {query}\n\n"
+    "Instructions:\n"
+    "- Formulate an improved, keyword-focused search query that captures the core technical concepts.\n"
+    "- Remove conversational fluff and focus on nouns, camera terms, features, or action verbs.\n"
+    "- Return ONLY the rewritten query as a single line of text, nothing else.\n\n"
+    "Optimized Search Query:"
+)
+
+SELF_REFINE_PROMPT = (
+    "You are a factual correction assistant.\n"
+    "The previous generated answer contains unsupported claims or hallucinations that were NOT found in the reference context.\n\n"
+    "Reference Context:\n{context}\n\n"
+    "Original Question: {query}\n\n"
+    "Previous Answer: {answer}\n\n"
+    "Unsupported Claims Identified:\n{unsupported_claims}\n\n"
+    "Instructions:\n"
+    "1. Rewrite the answer so it relies EXCLUSIVELY on facts directly stated in the Reference Context.\n"
+    "2. Completely remove or correct the unsupported claims.\n"
+    "3. Every factual sentence MUST cite its source chunk ID in brackets (e.g. [chunk_id]).\n"
+    "4. If the Reference Context does not have enough information to answer the question, state clearly: "
+    "'The provided manual does not contain information about this matter.'\n\n"
+    "Refined Answer:"
 )

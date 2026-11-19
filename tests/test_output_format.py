@@ -87,5 +87,6 @@ def test_response_model_accepts_citation(chunks_meta):
 def test_section_resolve_skips_root(chunks_meta):
     sections = SectionStore.from_output_dir(str(OUTPUT))
     tree = json.loads((OUTPUT / "section_tree.json").read_text(encoding="utf-8"))
-    # tên file PDF là title của ROOT -> không được match
-    assert sections.resolve(tree["source_file"]) is None
+    # tên file PDF hoặc __ROOT__ là title của ROOT -> không được match
+    root_title = tree.get("source_file") or tree.get("nodes", {}).get(tree.get("root_id", ""), {}).get("title", "__ROOT__")
+    assert sections.resolve(root_title) is None

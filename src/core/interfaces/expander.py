@@ -9,14 +9,8 @@ class BaseQueryExpander(ABC):
 
     @abstractmethod
     def expand(self, query: str, n: int = 3) -> list[str]:
-        """Expand a query into n alternative formulations.
-
-        Args:
-            query: The original query text.
-            n: Number of expanded variants requested.
-
-        Returns:
-            List of generated query strings.
-        """
+        """Expand a query into n alternative formulations."""
         raise NotImplementedError
 
+
+__all__ = ["BaseQueryExpander"]

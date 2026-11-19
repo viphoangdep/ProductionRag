@@ -5,20 +5,38 @@ Thieu file (corpus cu) -> store rong, resolve None, query chay khong filter.
 """
 from __future__ import annotations
 
-from core.interfaces.section_store import BaseSectionStore
+import json
+from pathlib import Path
+from typing import Any, Iterator, Sequence
+
+from langchain_core.stores import BaseStore
 from core.rag.types import SearchFilter
 
 
-class SectionStore(BaseSectionStore):
+class SectionStore(BaseStore[str, Any]):
     def __init__(self, nodes: dict | None = None, root_id: str | None = None):
         self.nodes = nodes or {}
         self.root_id = root_id
 
+    # LangChain BaseStore key-value store compatibility methods
+    def mget(self, keys: Sequence[str]) -> list[Any | None]:
+        return [self.nodes.get(k) for k in keys]
+
+    def mset(self, key_value_pairs: Sequence[tuple[str, Any]]) -> None:
+        for k, v in key_value_pairs:
+            self.nodes[k] = v
+
+    def mdelete(self, keys: Sequence[str]) -> None:
+        for k in keys:
+            self.nodes.pop(k, None)
+
+    def yield_keys(self, *, prefix: str | None = None) -> Iterator[str]:
+        for k in self.nodes.keys():
+            if prefix is None or k.startswith(prefix):
+                yield k
+
     @classmethod
     def from_output_dir(cls, output_dir: str) -> "SectionStore":
-        import json
-        from pathlib import Path
-
         try:
             tree = json.loads((Path(output_dir) / "section_tree.json").read_text(encoding="utf-8"))
         except FileNotFoundError:

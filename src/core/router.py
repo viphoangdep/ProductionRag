@@ -1,14 +1,18 @@
-"""Query Router & Intent Classification for dynamic agent routing."""
+"""Query Router & Intent Classification for dynamic agent routing.
+
+Provides LangChain LCEL-compatible and LangGraph-ready intent routing.
+"""
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langchain_core.messages import SystemMessage
+from pydantic import BaseModel, Field
 
 from config.prompts import ROUTER_INTENT_PROMPT, SIMPLE_PROMPT, SYSTEM_PROMPT
-from core.interfaces.router import BaseQueryRouter, QueryIntent, RouteDecision
+from core.interfaces import BaseQueryRouter, QueryIntent, RouteDecision
 from tools.search_tool import search_documents
 from util.string_util import normalize_ws
 
@@ -24,6 +28,17 @@ _CHITCHAT_KEYWORDS = {
 }
 
 
+class IntentClassificationSchema(BaseModel):
+    """Pydantic schema cho phân loại ý định theo chuẩn LangChain with_structured_output."""
+
+    intent: Literal["CHITCHAT", "RAG_SEARCH"] = Field(
+        description="Category of query: CHITCHAT for casual greeting/identity, RAG_SEARCH for product questions"
+    )
+    confidence: float = Field(
+        default=1.0, ge=0.0, le=1.0, description="Confidence score for this classification"
+    )
+
+
 class QueryRouter(BaseQueryRouter):
     """Classifier and router that directs queries to weak (chitchat) or strong (RAG) models."""
 
@@ -33,7 +48,6 @@ class QueryRouter(BaseQueryRouter):
     def _classify_lexical(self, query: str) -> QueryIntent:
         """Deterministic fallback based on semantic token taxonomy, without regex."""
         normalized = normalize_ws(query).lower().strip()
-        # Remove common punctuation
         for ch in "?!.,:;-~()[]":
             normalized = normalized.replace(ch, " ")
         normalized = normalize_ws(normalized)
@@ -42,7 +56,6 @@ class QueryRouter(BaseQueryRouter):
             return QueryIntent.CHITCHAT
 
         words = normalized.split()
-        # Short conversational queries (< 50 chars and <= 5 words)
         if len(normalized) < 50 and len(words) <= 5:
             for kw in _CHITCHAT_KEYWORDS:
                 if kw in normalized:
@@ -51,11 +64,26 @@ class QueryRouter(BaseQueryRouter):
         return QueryIntent.RAG_SEARCH
 
     def classify_intent(self, query: str, **kwargs: Any) -> QueryIntent:
-        """Classify user query into QueryIntent using LLM when available, falling back to lexical taxonomy."""
+        """Classify user query into QueryIntent using structured output when available,
+
+        falling back to text invoke and lexical taxonomy.
+        """
         model = kwargs.get("model") or self.weak_model
         clean_query = normalize_ws(query)
 
         if model is not None:
+            # 1. Thử dùng with_structured_output nếu model hỗ trợ
+            if hasattr(model, "with_structured_output"):
+                try:
+                    structured = model.with_structured_output(IntentClassificationSchema)
+                    prompt = ROUTER_INTENT_PROMPT.format(query=clean_query)
+                    res = structured.invoke(prompt)
+                    if isinstance(res, IntentClassificationSchema):
+                        return QueryIntent.CHITCHAT if res.intent == "CHITCHAT" else QueryIntent.RAG_SEARCH
+                except Exception as e:
+                    log.debug("structured classification failed: %s, falling back to text", e)
+
+            # 2. Text invoke
             prompt = ROUTER_INTENT_PROMPT.format(query=clean_query)
             try:
                 res = model.invoke(prompt)
@@ -93,11 +121,7 @@ class QueryRouter(BaseQueryRouter):
         )
 
 
-_DEFAULT_ROUTER = QueryRouter()
-
-
-def get_default_router() -> QueryRouter:
-    return _DEFAULT_ROUTER
+default_router = QueryRouter()
 
 
 def _last_text(messages: list) -> str:
@@ -113,21 +137,28 @@ def _last_text(messages: list) -> str:
 
 def is_simple(query_norm: str, weak_model: Any = None) -> bool:
     """Check if query is simple chitchat using QueryRouter intent classification."""
-    intent = get_default_router().classify_intent(query_norm, model=weak_model)
-    return intent == QueryIntent.CHITCHAT
+    return default_router.classify_intent(query_norm, model=weak_model) == QueryIntent.CHITCHAT
 
 
 def pick_prompt(query_norm: str, weak_model: Any = None) -> str:
     """Pick system prompt according to query intent."""
-    decision = get_default_router().route(query_norm, context={"weak_model": weak_model})
-    return decision.system_prompt
+    return default_router.route(query_norm, context={"weak_model": weak_model}).system_prompt
+
+
+def route_for_langgraph(state: dict[str, Any], context: dict[str, Any] | None = None) -> Literal["chitchat", "rag_agent"]:
+    """Conditional edge routing function cho LangGraph StateGraph."""
+    messages = state.get("messages", [])
+    query = normalize_ws(_last_text(messages))
+    decision = default_router.route(query, context=context)
+    return "chitchat" if decision.intent == QueryIntent.CHITCHAT else "rag_agent"
 
 
 @wrap_model_call
 def dynamic_router(request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]) -> ModelResponse:
+    """Agent middleware dynamically switching between weak model (chitchat) and strong model (RAG)."""
     qn = normalize_ws(_last_text(request.messages))
     ctx = request.runtime.context or {}
-    router = ctx.get("router") or get_default_router()
+    router = ctx.get("router") or default_router
     decision = router.route(qn, context=ctx)
 
     if decision.intent == QueryIntent.CHITCHAT:

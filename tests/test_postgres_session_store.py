@@ -4,7 +4,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 import pytest
 
-from core.interfaces.session_store import BaseSessionStore
 from core.session.session_manager import SessionManager
 from infra.postgres_session_store import PostgresSessionStore
 from langchain_core.chat_history import BaseChatMessageHistory
@@ -15,8 +14,8 @@ from service.chat_service import ChatService
 
 
 def test_session_stores_inherit_interface():
-    assert issubclass(SessionManager, BaseSessionStore)
-    assert issubclass(PostgresSessionStore, BaseSessionStore)
+    assert issubclass(SessionManager, BaseChatMessageHistory)
+    assert issubclass(PostgresSessionStore, BaseChatMessageHistory)
 
 
 def test_session_store_langchain_base_history():
@@ -119,7 +118,7 @@ def test_postgres_session_store_mocked_db():
             auto_create_tables=False,
         )
 
-        assert isinstance(store, BaseSessionStore)
+        assert isinstance(store, BaseChatMessageHistory)
 
         # 1. Test record_turn
         store.record_turn(

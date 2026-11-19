@@ -3,20 +3,19 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import Any, Sequence
 
+from langchain_core.chat_history import BaseChatMessageHistory
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_postgres import PostgresChatMessageHistory
 from langgraph.checkpoint.memory import MemorySaver
 import psycopg
 from psycopg import sql
 
-from core.interfaces.session_store import BaseSessionStore
-
 log = logging.getLogger("ai-service")
 
 
-class PostgresSessionStore(BaseSessionStore):
+class PostgresSessionStore(BaseChatMessageHistory):
     """Multi-user and multi-session store persisting to PostgreSQL via langchain-postgres."""
 
     def __init__(
@@ -34,6 +33,39 @@ class PostgresSessionStore(BaseSessionStore):
         self.checkpointer = MemorySaver()
         if auto_create_tables:
             self._init_db()
+
+    @property
+    def messages(self) -> list[BaseMessage]:
+        """LangChain BaseChatMessageHistory compatibility: messages for default session."""
+        return self.get_messages(session_id="default_session")
+
+    def add_messages(self, messages: Sequence[BaseMessage]) -> None:
+        """LangChain BaseChatMessageHistory compatibility: add messages to default session."""
+        composite_key = self._composite_key("default_session", "default_user")
+        with self._get_connection() as conn:
+            history = PostgresChatMessageHistory(
+                self.table_name,
+                composite_key,
+                sync_connection=conn,
+            )
+            history.add_messages(messages)
+            if messages:
+                snippet = str(messages[-1].content)[:100]
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f"""
+                        INSERT INTO {self.metadata_table} (user_id, session_id, last_message, updated_at)
+                        VALUES (%s, %s, %s, CURRENT_TIMESTAMP)
+                        ON CONFLICT (user_id, session_id)
+                        DO UPDATE SET last_message = EXCLUDED.last_message, updated_at = CURRENT_TIMESTAMP;
+                        """,
+                        ("default_user", "default_session", snippet),
+                    )
+            conn.commit()
+
+    def clear(self) -> None:
+        """LangChain BaseChatMessageHistory compatibility: clear default session."""
+        self.reset_session(session_id="default_session")
 
     def _get_connection(self) -> psycopg.Connection:
         """Create a new database connection."""

@@ -10,7 +10,7 @@ import time
 from dependency_injector import containers, providers
 
 from config.settings import settings
-from core.agent import create_agent, create_agent_context
+from core.agent import create_agent, create_agent_context, create_agent_engine
 from core.database.assets import AssetService
 from core.database.vector_store import VectorStore
 from core.grounding.verifier import GroundingVerifier
@@ -78,13 +78,15 @@ class Container(containers.DeclarativeContainer):
     query_router = providers.Singleton(QueryRouter, weak_model=weak_model)
 
     # --- agent ---
-    agent = providers.Singleton(create_agent, weak_model,
-                              checkpointer=session_manager.provided.checkpointer)
     agent_context = providers.Singleton(create_agent_context, retriever=retriever,
                                         reranker=reranker, assets=asset_store,
                                         sections=sections,
                                         weak_model=weak_model, strong_model=strong_model,
                                         router=query_router)
+    agent = providers.Singleton(create_agent_engine,
+                                weak_model=weak_model,
+                                checkpointer=session_manager.provided.checkpointer,
+                                context=agent_context)
 
     # --- service (tầng nghiệp vụ) ---
     chat_service = providers.Singleton(ChatService, agent=agent, agent_context=agent_context,

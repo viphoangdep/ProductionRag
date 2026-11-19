@@ -4,18 +4,16 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict, defaultdict
-from typing import Any
+from typing import Any, Sequence
 
-from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.chat_history import BaseChatMessageHistory, InMemoryChatMessageHistory
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, trim_messages
 from langgraph.checkpoint.memory import MemorySaver
-
-from core.interfaces.session_store import BaseSessionStore
 
 log = logging.getLogger("ai-service")
 
 
-class SessionManager(BaseSessionStore):
+class SessionManager(BaseChatMessageHistory):
     """Quản lý hội thoại đa lượt và đa người dùng trong RAM dựa trên LangChain InMemoryChatMessageHistory kèm TTL."""
 
     def __init__(self, ttl_minutes: int = 60, max_sessions: int = 1000, max_history_turns: int = 6):
@@ -27,6 +25,35 @@ class SessionManager(BaseSessionStore):
         self._last_active: dict[str, float] = {}
         self._user_sessions: dict[str, set[str]] = defaultdict(set)
         self._session_user: dict[str, str] = {}
+
+    @property
+    def messages(self) -> list[BaseMessage]:
+        """LangChain BaseChatMessageHistory compatibility: messages for default session."""
+        return self.get_messages(session_id="default_session")
+
+    def add_messages(self, messages: Sequence[BaseMessage]) -> None:
+        """LangChain BaseChatMessageHistory compatibility: add messages to default session."""
+        history = self.get_session_history(session_id="default_session", user_id="default_user")
+        history.add_messages(messages)
+        self.touch("default_session")
+
+        max_msgs = self.max_history_turns * 2
+        if len(history.messages) > max_msgs:
+            try:
+                history.messages = trim_messages(
+                    history.messages,
+                    max_count=max_msgs,
+                    strategy="last",
+                    token_counter=len,
+                )
+            except Exception:
+                history.messages = history.messages[-max_msgs:]
+
+        self._cleanup()
+
+    def clear(self) -> None:
+        """LangChain BaseChatMessageHistory compatibility: clear default session."""
+        self.reset_session(session_id="default_session")
 
     def _resolve_key(self, session_id: str, user_id: str = "default_user") -> str:
         """Resolve composite key or fallback to raw session_id for backwards compatibility."""
@@ -152,7 +179,7 @@ class SessionManager(BaseSessionStore):
         user_id: str = "default_user",
         **kwargs: Any,
     ) -> None:
-        """Ghi nhận lượt hội thoại mới cho user và session."""
+        """Ghi nhận lượt hội thoại mới cho user và session, tự động trim theo chuẩn LangChain."""
         ans = assistant_response or assistant_answer
         history = self.get_session_history(session_id, user_id=user_id)
         if user_query:
@@ -163,9 +190,18 @@ class SessionManager(BaseSessionStore):
         key = self._resolve_key(session_id, user_id)
         self.touch(key)
 
-        # Giới hạn số lượng tin nhắn trong RAM
-        if len(history.messages) > self.max_history_turns * 2:
-            history.messages = history.messages[-self.max_history_turns * 2 :]
+        # Chuẩn hóa giới hạn số lượng tin nhắn trong RAM bằng LangChain trim_messages
+        max_msgs = self.max_history_turns * 2
+        if len(history.messages) > max_msgs:
+            try:
+                history.messages = trim_messages(
+                    history.messages,
+                    max_count=max_msgs,
+                    strategy="last",
+                    token_counter=len,
+                )
+            except Exception:
+                history.messages = history.messages[-max_msgs:]
 
         self._cleanup()
 

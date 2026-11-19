@@ -1,5 +1,10 @@
 """FastAPI entrypoint. Mọi wiring nằm ở web/deps.py — main chỉ lắp router + middleware."""
 import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Tự động nạp .env sớm nhất
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Suppress trước mọi import ML: TF/oneDNN/absl/tokenizers ồn lúc import CrossEncoder.
 os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")

@@ -7,7 +7,12 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from langchain_ollama import OllamaEmbeddings
+from langchain_qdrant import FastEmbedSparse
+from qdrant_client import QdrantClient
+
 from config.settings import settings
+from core.models.embeddings import create_embeddings
 from infra.corpus_pipeline import (
     build_chunker,
     build_converter,
@@ -145,12 +150,19 @@ class CorpusService:
         chunks_dir.mkdir(parents=True, exist_ok=True)
         tables_dir.mkdir(parents=True, exist_ok=True)
 
-        from langchain_ollama import OllamaEmbeddings
-        from langchain_qdrant import FastEmbedSparse
-        from qdrant_client import QdrantClient
-
         client = QdrantClient(url=self.cfg.qdrant_url)
-        embeddings = OllamaEmbeddings(model=self.cfg.embed_model, base_url="http://localhost:11434")
+        embed_spec = self.cfg.embed_model
+        if ":" not in embed_spec or embed_spec.startswith("ollama:"):
+            ollama_base = getattr(self.cfg, "ollama_url", "http://localhost:11434")
+            embeddings = OllamaEmbeddings(
+                model=embed_spec.removeprefix("ollama:"),
+                base_url=ollama_base,
+            )
+        else:
+            embeddings = create_embeddings(
+                spec=embed_spec,
+                api_key=getattr(self.cfg, "embed_api_key", ""),
+            )
         sparse_embeddings = FastEmbedSparse(model_name="Qdrant/bm25")
 
         ensure_collection(client, self.cfg.collection, "dense", "sparse",
@@ -200,7 +212,6 @@ class CorpusService:
 
         points_count = None
         try:
-            from qdrant_client import QdrantClient
             client = QdrantClient(url=self.cfg.qdrant_url)
             if client.collection_exists(self.cfg.collection):
                 info = client.get_collection(self.cfg.collection)

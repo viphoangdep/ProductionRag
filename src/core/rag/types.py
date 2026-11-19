@@ -4,10 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from langchain_core.documents.compressor import BaseDocumentCompressor
+from langchain_core.retrievers import BaseRetriever
+from langchain_core.stores import BaseStore
+
 from core.interfaces.asset_store import BaseAssetStore
-from core.interfaces.reranker import BaseReranker
-from core.interfaces.retriever import BaseRetriever
-from core.interfaces.section_store import BaseSectionStore
 
 
 @dataclass
@@ -24,9 +25,9 @@ class RAGRuntimeContext:
     """Strongly-typed runtime context for the RAG search tool and pipeline."""
 
     retriever: BaseRetriever | Any
-    reranker: BaseReranker | Any
+    reranker: BaseDocumentCompressor | Any
     assets: BaseAssetStore | Any
-    sections: BaseSectionStore | Any = None
+    sections: BaseStore | Any = None
     weak_model: Any = None
     strong_model: Any = None
     weak_name: str = ""

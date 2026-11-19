@@ -1,4 +1,4 @@
-"""Abstract interface for Query Routing and Intent Classification."""
+"""Abstract interface for query routing."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -10,9 +10,9 @@ from typing import Any
 class QueryIntent(str, Enum):
     """Semantic intent classification of a user query."""
 
-    CHITCHAT = "CHITCHAT"        # Greetings, bot identity, polite closing
-    RAG_SEARCH = "RAG_SEARCH"    # Factual product information requiring manual retrieval
-    DIRECT_QA = "DIRECT_QA"      # General question answerable without document search
+    CHITCHAT = "CHITCHAT"
+    RAG_SEARCH = "RAG_SEARCH"
+    DIRECT_QA = "DIRECT_QA"
 
 
 @dataclass
@@ -20,7 +20,7 @@ class RouteDecision:
     """Decision made by the query router regarding model tier, tools, and prompts."""
 
     intent: QueryIntent
-    model_tier: str = "strong"  # "weak" or "strong"
+    model_tier: str = "strong"
     tools_allowed: list[str] = field(default_factory=list)
     system_prompt: str = ""
     confidence: float = 1.0
@@ -32,26 +32,13 @@ class BaseQueryRouter(ABC):
 
     @abstractmethod
     def classify_intent(self, query: str, **kwargs: Any) -> QueryIntent:
-        """Classify user query into a semantic QueryIntent.
-
-        Args:
-            query: The user input text.
-
-        Returns:
-            The determined QueryIntent.
-        """
+        """Classify user query into QueryIntent."""
         raise NotImplementedError
 
     @abstractmethod
     def route(self, query: str, context: dict[str, Any] | None = None) -> RouteDecision:
-        """Produce a complete RouteDecision for model, prompt, and tools.
-
-        Args:
-            query: The user input text.
-            context: Runtime context (models, configs, session).
-
-        Returns:
-            A RouteDecision object.
-        """
+        """Produce a complete RouteDecision for model tier, prompt, and tools."""
         raise NotImplementedError
 
+
+__all__ = ["BaseQueryRouter", "QueryIntent", "RouteDecision"]

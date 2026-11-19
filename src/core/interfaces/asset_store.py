@@ -6,7 +6,7 @@ from typing import Any
 
 
 class BaseAssetStore(ABC):
-    """Interface for resolving chunk assets (CSV tables, images) and retrieving raw asset bytes."""
+    """Interface for resolving chunk assets (CSV tables, images) and retrieving raw bytes."""
 
     @abstractmethod
     def resolve_for_chunk(
@@ -14,18 +14,13 @@ class BaseAssetStore(ABC):
         metadata: dict[str, Any],
         max_rows: int = 50,
     ) -> dict[str, Any]:
-        """Resolve images and CSV table data associated with a chunk's metadata.
-
-        Returns:
-            A dictionary with 'images': list[dict] and 'tables': list[dict].
-        """
+        """Resolve images and CSV table data associated with a chunk's metadata."""
         raise NotImplementedError
 
     @abstractmethod
     def image_bytes(self, image_id: str) -> tuple[bytes, str]:
-        """Retrieve the binary payload and MIME media type of a referenced image.
-
-        Returns:
-            (data_bytes, mime_type)
-        """
+        """Retrieve the binary payload and MIME media type of a referenced image."""
         raise NotImplementedError
+
+
+__all__ = ["BaseAssetStore"]

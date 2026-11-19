@@ -1,7 +1,11 @@
-"""Fusion formulas and helper functions for RAG. Re-exports from fusion_util."""
+"""Fusion formulas and helper functions for RAG.
+
+Canonical implementation lives in `core.rag.fusion`.
+This module re-exports all symbols for backwards compatibility.
+"""
 from __future__ import annotations
 
-from util.fusion_util import (
+from core.rag.fusion import (
     aggregate_parents,
     group_key,
     group_title,
@@ -18,4 +22,3 @@ __all__ = [
     "top_parents_expand",
     "is_evidence_sufficient",
 ]
-

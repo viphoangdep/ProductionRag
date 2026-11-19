@@ -11,6 +11,8 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from qdrant_client.models import Distance, PointStruct, SparseVector, SparseVectorParams, VectorParams
+
 from config.settings import settings
 from util.corpus_util import (
     GLOBAL_ROOT_ID,
@@ -97,8 +99,6 @@ def build_s3(cfg=None):
 def ensure_collection(client, collection: str, vector_name: str, sparse_name: str,
                       embeddings, recreate: bool):
     """Đảm bảo Qdrant collection tồn tại và có đủ payload indexes."""
-    from qdrant_client.models import Distance, VectorParams, SparseVectorParams
-
     if recreate and client.collection_exists(collection):
         client.delete_collection(collection)
         log.info("deleted collection '%s'", collection)
@@ -403,8 +403,6 @@ def process_one_pdf(ctx: dict, pdf_path: Path) -> dict:
         encoding="utf-8")
 
     # ---- Qdrant streaming upsert
-    from qdrant_client.models import PointStruct, SparseVector
-
     client = ctx["client"]
     todo = [m for m in chunk_metadata if point_id_for(m["chunk_id"]) not in ctx["existing"]]
     tb = ctx["text_batch"]
@@ -462,38 +460,116 @@ def process_one_pdf(ctx: dict, pdf_path: Path) -> dict:
 
 
 def merge_outputs(output_dir: Path, results: list) -> dict:
-    """Tổng hợp kết quả per_doc thành manifest và file gộp."""
-    chunks, images, tables, nodes = [], [], [], {GLOBAL_ROOT_ID: {
-        "node_id": GLOBAL_ROOT_ID, "title": "__ROOT__", "level": -1,
-        "parent_id": None, "section_path": ROOT_PATH, "ancestor_ids": [],
-        "chunk_ids": [], "child_node_ids": []}}
-    roots = {}
+    """Tổng hợp kết quả per_doc thành manifest và file gộp (tích luỹ toàn bộ tài liệu)."""
+    per_doc_dir = output_dir / "per_doc"
+    slugs_to_merge = []
+    seen = set()
+
+    # 1. Quét toàn bộ các tài liệu đã tồn tại trong per_doc/
+    if per_doc_dir.exists():
+        for d in sorted(per_doc_dir.iterdir(), key=lambda p: p.name):
+            if d.is_dir() and (d / "chunks_metadata.json").exists():
+                slugs_to_merge.append(d.name)
+                seen.add(d.name)
+
+    # 2. Bổ sung các tài liệu mới trong batch hiện tại nếu chưa có
     for r in results:
-        d = output_dir / "per_doc" / r["slug"]
-        chunks.extend(json.loads((d / "chunks_metadata.json").read_text(encoding="utf-8")))
-        images.extend(json.loads((d / "images_metadata.json").read_text(encoding="utf-8")))
-        tables.extend(json.loads((d / "tables_metadata.json").read_text(encoding="utf-8")))
-        tree = json.loads((d / "section_nodes.json").read_text(encoding="utf-8"))
-        roots[r["slug"]] = tree["root_id"]
-        nodes[GLOBAL_ROOT_ID]["child_node_ids"].append(tree["root_id"])
-        for nid, n in tree["nodes"].items():
-            n.pop("chunk_indices", None)
-            if nid == tree["root_id"]:
-                n["parent_id"] = GLOBAL_ROOT_ID
-            nodes[nid] = n
+        s = r.get("slug") if isinstance(r, dict) else getattr(r, "slug", None)
+        if s and s not in seen:
+            slugs_to_merge.append(s)
+            seen.add(s)
+
+    chunks, images, tables = [], [], []
+    nodes = {
+        GLOBAL_ROOT_ID: {
+            "node_id": GLOBAL_ROOT_ID,
+            "title": "__ROOT__",
+            "level": -1,
+            "parent_id": None,
+            "section_path": ROOT_PATH,
+            "ancestor_ids": [],
+            "chunk_ids": [],
+            "child_node_ids": [],
+        }
+    }
+    roots = {}
+
+    for slug in slugs_to_merge:
+        d = per_doc_dir / slug
+        chunks_file = d / "chunks_metadata.json"
+        images_file = d / "images_metadata.json"
+        tables_file = d / "tables_metadata.json"
+        nodes_file = d / "section_nodes.json"
+
+        if chunks_file.exists():
+            try:
+                chunks.extend(json.loads(chunks_file.read_text(encoding="utf-8")))
+            except Exception as e:
+                log.warning("Could not read %s: %s", chunks_file, e)
+
+        if images_file.exists():
+            try:
+                images.extend(json.loads(images_file.read_text(encoding="utf-8")))
+            except Exception as e:
+                log.warning("Could not read %s: %s", images_file, e)
+
+        if tables_file.exists():
+            try:
+                tables.extend(json.loads(tables_file.read_text(encoding="utf-8")))
+            except Exception as e:
+                log.warning("Could not read %s: %s", tables_file, e)
+
+        if nodes_file.exists():
+            try:
+                tree = json.loads(nodes_file.read_text(encoding="utf-8"))
+                root_id = tree.get("root_id")
+                if root_id:
+                    roots[slug] = root_id
+                    if root_id not in nodes[GLOBAL_ROOT_ID]["child_node_ids"]:
+                        nodes[GLOBAL_ROOT_ID]["child_node_ids"].append(root_id)
+                for nid, n in tree.get("nodes", {}).items():
+                    n.pop("chunk_indices", None)
+                    if nid == root_id:
+                        n["parent_id"] = GLOBAL_ROOT_ID
+                    nodes[nid] = n
+            except Exception as e:
+                log.warning("Could not read %s: %s", nodes_file, e)
+
     (output_dir / "chunks_metadata.json").write_text(
-        json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     (output_dir / "images_metadata.json").write_text(
-        json.dumps(images, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(images, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     (output_dir / "tables_metadata.json").write_text(
-        json.dumps(tables, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(tables, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     (output_dir / "section_tree.json").write_text(
-        json.dumps({"root_id": GLOBAL_ROOT_ID, "roots": roots,
-                    "nodes": nodes}, ensure_ascii=False, indent=2),
-        encoding="utf-8")
-    manifest = {r["slug"]: r for r in results}
+        json.dumps({"root_id": GLOBAL_ROOT_ID, "roots": roots, "nodes": nodes}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    # Tích luỹ manifest hiện có với kết quả mới
+    manifest = {}
+    manifest_file = output_dir / "manifest.json"
+    if manifest_file.exists():
+        try:
+            manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = {}
+
+    for slug in slugs_to_merge:
+        if slug not in manifest:
+            manifest[slug] = {"slug": slug, "source_file": f"{slug}.pdf"}
+
+    for r in results:
+        s = r.get("slug") if isinstance(r, dict) else getattr(r, "slug", None)
+        if s:
+            manifest[s] = r
+
     (output_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    log.info("merged: %d chunks, %d nodes, %d docs", len(chunks), len(nodes), len(results))
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    log.info("merged: %d chunks, %d nodes, %d docs (cumulative)", len(chunks), len(nodes), len(manifest))
     return manifest
 
