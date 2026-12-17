@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from core.database.assets import AssetService
-from core.exception.errors import AppError, ErrorCode
+from app.services.assets import AssetService
+from app.core.errors import AppError, ErrorCode
 
 
 def test_unknown_image_id_raises_not_found():

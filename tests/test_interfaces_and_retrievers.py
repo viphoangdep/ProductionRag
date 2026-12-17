@@ -8,12 +8,12 @@ from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.stores import BaseStore
 
-from core.interfaces.asset_store import BaseAssetStore
-from core.interfaces.expander import BaseQueryExpander
-from core.interfaces.verifier import BaseGroundingVerifier
-from core.rag.pipeline import RAGPipeline
-from core.rag.types import RAGRuntimeContext, SearchFilter
-from infra.retrieval import CrossEncoderReranker, QdrantRetriever, WeaviateRetriever
+from app.core.interfaces.asset_store import BaseAssetStore
+from app.core.interfaces.expander import BaseQueryExpander
+from app.core.interfaces.verifier import BaseGroundingVerifier
+from app.services.rag.pipeline import RAGPipeline
+from app.services.rag.types import RAGRuntimeContext, SearchFilter
+from app.services.rag.retrieval import CrossEncoderReranker, QdrantRetriever, WeaviateRetriever
 
 
 class DummyStore:
@@ -151,9 +151,9 @@ def test_direct_langchain_base_inheritance():
     from langchain_core.documents.compressor import BaseDocumentCompressor
     from langchain_core.retrievers import BaseRetriever as LCBaseRetriever
     from langchain_core.stores import BaseStore
-    from core.session.session_manager import SessionManager
-    from infra.postgres_session_store import PostgresSessionStore
-    from infra.section_store import SectionStore
+    from app.services.memory import SessionManager
+    from app.services.postgres_session_store import PostgresSessionStore
+    from app.services.sections import SectionStore
 
     assert QdrantRetriever.__bases__ == (LCBaseRetriever,)
     assert WeaviateRetriever.__bases__ == (LCBaseRetriever,)
@@ -178,7 +178,7 @@ def test_retriever_and_reranker_langchain_delegation():
 
 def test_section_store_base_store_methods():
     """Verify SectionStore implements BaseStore KV methods directly."""
-    from infra.section_store import SectionStore
+    from app.services.sections import SectionStore
 
     store = SectionStore(nodes={"a": 1, "b": 2})
     assert store.mget(["a", "b", "c"]) == [1, 2, None]
@@ -191,7 +191,7 @@ def test_section_store_base_store_methods():
 
 def test_session_manager_base_chat_message_history_methods():
     """Verify SessionManager conforms fully to LangChain BaseChatMessageHistory methods."""
-    from core.session.session_manager import SessionManager
+    from app.services.memory import SessionManager
     from langchain_core.messages import AIMessage, HumanMessage
 
     sm = SessionManager()
@@ -217,10 +217,10 @@ def test_session_manager_base_chat_message_history_methods():
 def test_postgres_session_store_base_chat_message_history_methods():
     """Verify PostgresSessionStore implements BaseChatMessageHistory methods directly."""
     from unittest.mock import MagicMock, patch
-    from infra.postgres_session_store import PostgresSessionStore
+    from app.services.postgres_session_store import PostgresSessionStore
     from langchain_core.messages import HumanMessage
 
-    with patch("infra.postgres_session_store.psycopg.connect") as mock_connect:
+    with patch("app.services.postgres_session_store.psycopg.connect") as mock_connect:
         mock_conn = MagicMock()
         mock_connect.return_value = mock_conn
 
@@ -229,7 +229,7 @@ def test_postgres_session_store_base_chat_message_history_methods():
             auto_create_tables=False,
         )
 
-        with patch("infra.postgres_session_store.PostgresChatMessageHistory") as mock_pg_hist_cls:
+        with patch("app.services.postgres_session_store.PostgresChatMessageHistory") as mock_pg_hist_cls:
             mock_hist_inst = MagicMock()
             mock_hist_inst.messages = [HumanMessage(content="PG message")]
             mock_pg_hist_cls.return_value = mock_hist_inst
@@ -250,10 +250,10 @@ def test_postgres_session_store_base_chat_message_history_methods():
 
 def test_domain_interface_modules_isolated_imports():
     """Verify domain-specific port modules can be imported independently without cross-leakage."""
-    import core.interfaces.asset_store as m_asset
-    import core.interfaces.expander as m_expander
-    import core.interfaces.router as m_router
-    import core.interfaces.verifier as m_verifier
+    import app.core.interfaces.asset_store as m_asset
+    import app.core.interfaces.expander as m_expander
+    import app.core.interfaces.router as m_router
+    import app.core.interfaces.verifier as m_verifier
 
     assert hasattr(m_router, "BaseQueryRouter")
     assert hasattr(m_router, "QueryIntent")

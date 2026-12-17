@@ -1,7 +1,7 @@
 """Unit tests for retrieval & ranking evaluation metrics (Recall@k, nDCG@k, MRR, Precision@k)."""
 import math
 import pytest
-from util.retrieval_metrics import (
+from app.utils.retrieval_metrics import (
     recall_at_k,
     precision_at_k,
     hit_at_k,

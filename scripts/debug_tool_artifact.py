@@ -1,11 +1,11 @@
 import sys
 from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(REPO_ROOT))
 
-from config.settings import settings
-from web.deps import get_chat_service
-from model.req.chat_req import ChatQueryRequest
+from app.core.config import settings
+from app.api.deps import get_chat_service
+from app.schemas.chat import ChatQueryRequest
 
 service = get_chat_service()
 q = "What lens does Joel Sartore prefer to use when traveling on assignment for National Geographic, and why does he choose it?"

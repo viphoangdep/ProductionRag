@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.grounding.verifier import (
+from app.services.grounding import (
     GroundingVerifier,
     extract_cited_chunk_ids,
     is_grounded_refusal,

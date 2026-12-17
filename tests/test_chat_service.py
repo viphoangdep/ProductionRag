@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 from langgraph.errors import GraphRecursionError
 
-from core.exception.errors import AppError, ErrorCode
-from model.req.chat_req import ChatQueryRequest
-from service.chat_service import ChatService
+from app.core.errors import AppError, ErrorCode
+from app.schemas.chat import ChatQueryRequest
+from app.services.chat import ChatService
 
 
 class FakeAgent:

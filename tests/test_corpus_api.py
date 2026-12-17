@@ -3,9 +3,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 import pytest
 
-from core.exception.errors import AppError, ErrorCode
-from model.req.corpus_req import CorpusBuildRequest
-from web.controller.corpus_controller import (
+from app.core.errors import AppError, ErrorCode
+from app.schemas.corpus import CorpusBuildRequest
+from app.api.v1.corpus import (
     upload_pdfs,
     trigger_build,
     get_task_status,

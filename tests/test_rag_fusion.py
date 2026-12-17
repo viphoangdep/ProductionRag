@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 
-from core.rag.fusion import (
+from app.services.rag.fusion import (
     rrf_fuse,
     group_key,
     group_title,
@@ -10,20 +10,7 @@ from core.rag.fusion import (
     top_parents_expand,
     is_evidence_sufficient,
 )
-from core.rag.context_builder import section_label, depth_of, build_context
-import util.fusion as util_fusion
-import util.fusion_util as util_fusion_util
-
-
-def test_fusion_util_exports_match():
-    assert util_fusion.rrf_fuse is rrf_fuse
-    assert util_fusion.group_key is group_key
-    assert util_fusion.group_title is group_title
-    assert util_fusion.aggregate_parents is aggregate_parents
-    assert util_fusion.top_parents_expand is top_parents_expand
-    assert util_fusion.is_evidence_sufficient is is_evidence_sufficient
-    assert util_fusion_util.rrf_fuse is rrf_fuse
-
+from app.services.rag.context import section_label, depth_of, build_context
 
 def _make_doc(chunk_id, section_id=None, parent_id=None, section_title=None, chunk_index=0, page_content="test"):
     meta = {
@@ -128,3 +115,5 @@ def test_build_context_and_section_label():
     ctx = build_context([d1])
     assert "[CTX 1 | c1 | pages=[1] | section=Chapter 1 > Section A]" in ctx
     assert "Hello world" in ctx
+    d1.metadata["source_file"] = "Z5UM.pdf"
+    assert "source=Z5UM.pdf" in build_context([d1])

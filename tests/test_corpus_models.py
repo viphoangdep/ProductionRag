@@ -1,6 +1,6 @@
-from config.settings import settings
-from model.req.corpus_req import CorpusBuildRequest
-from model.res.corpus_res import CorpusTaskResponse, CorpusManifestResponse
+from app.core.config import settings
+from app.schemas.corpus import CorpusBuildRequest
+from app.schemas.corpus import CorpusTaskResponse, CorpusManifestResponse
 
 
 def test_corpus_settings_defaults():

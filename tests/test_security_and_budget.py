@@ -1,7 +1,7 @@
 import pytest
-from core.exception.errors import AppError, ErrorCode
-from core.security import ToolBudget, check_prompt_injection
-from web.middleware.rate_limit_middleware import RateLimiter
+from app.core.errors import AppError, ErrorCode
+from app.core.security import ToolBudget, check_prompt_injection
+from app.core.middleware.rate_limit_middleware import RateLimiter
 
 
 def test_prompt_injection_patterns_detected():

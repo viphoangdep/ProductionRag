@@ -13,11 +13,11 @@ from pathlib import Path
 
 # Thêm src vào sys.path để nạp cấu hình settings
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = REPO_ROOT / "src"
+SRC_DIR = REPO_ROOT
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from config.settings import settings
+from app.core.config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("sync-langsmith")

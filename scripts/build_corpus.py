@@ -11,12 +11,12 @@ import sys
 from pathlib import Path
 
 # Đảm bảo src/ nằm trong sys.path khi chạy trực tiếp từ CLI
-_SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+_SRC_DIR = Path(__file__).resolve().parent.parent
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
-from config.settings import settings
-from service.corpus_service import (
+from app.core.config import settings
+from app.services.corpus import (
     ROOT_PATH,
     GLOBAL_ROOT_ID,
     CorpusService,

@@ -1,9 +1,9 @@
 import sys
 from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(REPO_ROOT))
 
-from config.settings import settings
+from app.core.config import settings
 from qdrant_client import QdrantClient
 
 qc = QdrantClient(url=settings.qdrant_url)

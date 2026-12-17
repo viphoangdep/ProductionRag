@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.database.assets import AssetService
-from infra.section_store import SectionStore
-from model.res.chat_res import ChatQueryResponse
-from tools.search_tool import _pack, depth_of
+from app.services.assets import AssetService
+from app.services.sections import SectionStore
+from app.schemas.chat import ChatQueryResponse
+from app.core.langgraph.tools.search_documents import _pack, depth_of
 
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
 

@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.session.analyzer import ConversationAnalyzer
-from core.session.session_manager import SessionManager
-from model.req.chat_req import ChatQueryRequest
-from service.chat_service import ChatService
+from app.services.analyzer import ConversationAnalyzer
+from app.services.memory import SessionManager
+from app.schemas.chat import ChatQueryRequest
+from app.services.chat import ChatService
 
 
 class FakeAgent:

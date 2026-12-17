@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from service.corpus_service import (
+from app.services.corpus import (
     CorpusService,
     make_doc_slug,
     make_chunk_id,
@@ -56,7 +56,7 @@ def test_task_failure_tracking():
 
 def test_cumulative_merge_outputs(tmp_path):
     import json
-    from infra.corpus_pipeline import merge_outputs
+    from app.services.ingestion import merge_outputs
 
     # Giả lập tài liệu A trong per_doc
     doc_a = tmp_path / "per_doc" / "doc_a"

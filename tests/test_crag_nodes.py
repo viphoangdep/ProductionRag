@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from core.crag.nodes import (
+from app.core.langgraph.nodes import (
     generate_node,
     grade_documents_node,
     grade_generation_node,
@@ -13,7 +13,7 @@ from core.crag.nodes import (
     retrieve_node,
     rewrite_query_node,
 )
-from core.crag.state import CRAGState
+from app.schemas.graph import CRAGState
 
 
 class FakeModel:

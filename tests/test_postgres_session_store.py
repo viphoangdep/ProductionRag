@@ -4,13 +4,13 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 import pytest
 
-from core.session.session_manager import SessionManager
-from infra.postgres_session_store import PostgresSessionStore
+from app.services.memory import SessionManager
+from app.services.postgres_session_store import PostgresSessionStore
 from langchain_core.chat_history import BaseChatMessageHistory
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from model.req.chat_req import ChatQueryRequest
-from model.res.chat_res import ChatQueryResponse
-from service.chat_service import ChatService
+from app.schemas.chat import ChatQueryRequest
+from app.schemas.chat import ChatQueryResponse
+from app.services.chat import ChatService
 
 
 def test_session_stores_inherit_interface():
@@ -102,8 +102,8 @@ def test_multi_session_per_user():
 
 def test_postgres_session_store_mocked_db():
     """Verify PostgresSessionStore operations using mocked psycopg connection and PostgresChatMessageHistory."""
-    with patch("infra.postgres_session_store.psycopg.connect") as mock_connect, \
-         patch("infra.postgres_session_store.PostgresChatMessageHistory") as mock_history_cls:
+    with patch("app.services.postgres_session_store.psycopg.connect") as mock_connect, \
+         patch("app.services.postgres_session_store.PostgresChatMessageHistory") as mock_history_cls:
 
         mock_conn = MagicMock()
         mock_connect.return_value.__enter__.return_value = mock_conn

@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from core.database.assets import AssetService
-from core.exception.errors import AppError, ErrorCode
-from model.req.chat_req import ChatQueryRequest
-from web import deps
+from app.services.assets import AssetService
+from app.core.errors import AppError, ErrorCode
+from app.schemas.chat import ChatQueryRequest
+from app.api import deps
 
 
 @asynccontextmanager
@@ -18,10 +18,10 @@ async def _no_lifespan(app):
 
 @pytest.fixture
 def client(monkeypatch):
-    import web.deps as deps
+    import app.api.deps as deps
     monkeypatch.setattr(deps, "warmup", lambda: {})
     monkeypatch.setattr(deps, "close", lambda: None)
-    from main import create_app  # import trong fixture: main set env trước khi import ML
+    from app.main import create_app  # import trong fixture: main set env trước khi import ML
 
     app = create_app()
     app.router.lifespan_context = _no_lifespan

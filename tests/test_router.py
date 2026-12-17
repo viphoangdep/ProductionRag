@@ -4,9 +4,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 import pytest
 
-from core.interfaces.router import BaseQueryRouter, QueryIntent, RouteDecision
-from core.router import QueryRouter, dynamic_router, is_simple, pick_prompt
-from config.prompts import SIMPLE_PROMPT, SYSTEM_PROMPT
+from app.core.interfaces.router import BaseQueryRouter, QueryIntent, RouteDecision
+from app.core.router import QueryRouter, dynamic_router, is_simple, pick_prompt
+from app.core.prompts import SIMPLE_PROMPT, SYSTEM_PROMPT
 
 
 def test_base_query_router_is_abstract():

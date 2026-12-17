@@ -22,13 +22,13 @@ from pathlib import Path
 
 # Thêm src vào sys.path
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = REPO_ROOT / "src"
+SRC_DIR = REPO_ROOT
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from config.settings import settings
-from model.req.chat_req import ChatQueryRequest
-from util.retrieval_metrics import (
+from app.core.config import settings
+from app.schemas.chat import ChatQueryRequest
+from app.utils.retrieval_metrics import (
     recall_at_k,
     precision_at_k,
     hit_at_k,
@@ -49,9 +49,9 @@ def run_evaluation(
     from dependency_injector import providers
     from langsmith import Client
     from langsmith.evaluation import evaluate
-    from core.container import container
-    from core.agent import create_agent_engine
-    from web.deps import get_chat_service
+    from app.core.container import container
+    from app.core.agent import create_agent_engine
+    from app.api.deps import get_chat_service
 
     api_key = settings.langsmith_api_key or os.environ.get("LANGSMITH_API_KEY")
     if not api_key:
@@ -252,7 +252,7 @@ def run_evaluation(
 
 def run_local_evaluation():
     """Chế độ đánh giá offline dự phòng."""
-    from web.deps import get_chat_service
+    from app.api.deps import get_chat_service
 
     data_file = REPO_ROOT / "data" / "langsmith_evaluation_dataset.json"
     if not data_file.exists():

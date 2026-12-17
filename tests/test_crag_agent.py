@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from core.crag.graph import create_crag_graph
+from app.core.langgraph.graph import create_crag_graph
 
 
 class FakeLLM:
@@ -216,9 +216,9 @@ def test_crag_graph_max_retries_budget_cap():
 
 def test_chat_service_with_crag_agent_engine():
     """Kiểm tra ChatService tích hợp trực tiếp với CRAGAgentEngine."""
-    from core.crag.agent_engine import CRAGAgentEngine
-    from model.req.chat_req import ChatQueryRequest
-    from service.chat_service import ChatService
+    from app.core.langgraph.agent_engine import CRAGAgentEngine
+    from app.schemas.chat import ChatQueryRequest
+    from app.services.chat import ChatService
 
     mock_pipeline = MagicMock()
     mock_pipeline.execute.return_value = (

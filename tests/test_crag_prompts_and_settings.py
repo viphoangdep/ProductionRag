@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import pytest
 
-from config.prompts import (
+from app.core.prompts import (
     CRAG_REWRITE_PROMPT,
     DOC_GRADER_PROMPT,
     SELF_REFINE_PROMPT,
 )
-from config.settings import settings
+from app.core.config import settings
 
 
 def test_crag_settings_defaults():

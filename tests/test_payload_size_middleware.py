@@ -1,6 +1,6 @@
 import json
 import pytest
-from web.middleware.payload_size_middleware import PayloadSizeLimitMiddleware
+from app.core.middleware.payload_size_middleware import PayloadSizeLimitMiddleware
 
 
 def run_coro(coro):
