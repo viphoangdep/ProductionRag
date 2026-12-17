@@ -8,6 +8,12 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from app.core.langgraph.tools.search_documents import search_documents
+from app.core.langgraph.tools.hyde_paraphrase import hyde_paraphrase
+from app.core.langgraph.tools.multi_search import multi_search
+from app.core.langgraph.tools.rrf_fuse import rrf_fuse
+from app.core.langgraph.tools.parent_expand import parent_expand
+from app.core.langgraph.tools.reranker import reranker
 from app.core.prompts import (
     CRAG_REWRITE_PROMPT,
     DOC_GRADER_PROMPT,
@@ -243,5 +249,82 @@ def refine_generation_node(state: CRAGState, config: RunnableConfig = None, cont
         "raw_answer": refined_answer,
         "messages": [AIMessage(content=refined_answer)],
         "retry_generation_count": current_retry + 1,
+    }
+
+
+def escalation_node(state: CRAGState, config: RunnableConfig = None, context: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Node escalation: khi gate thất bại -> HyDE + multi-search + RRF + parent-expand + rerank.
+    Trả về state cập nhật: context_text (đã format), citations, artifact mới.
+    """
+    ctx = _resolve_ctx(config, context)
+    weak_model = ctx.get("weak_model")
+    retriever = ctx.get("retriever")
+    reranker_obj = ctx.get("reranker")
+    cfg = ctx.get("cfg", {})
+    assets = ctx.get("assets")
+    sections = ctx.get("sections")
+    max_table_rows = cfg.get("max_table_rows", settings.max_table_rows)
+
+    query_norm = normalize_ws(state.get("search_query") or state.get("query") or "")
+    # 1. HyDE paraphrases
+    n_paraphrases = cfg.get("n_paraphrases", getattr(settings, "n_paraphrases", 3))
+    paraphrases = hyde_paraphrase(query_norm, n_paraphrases, weak_model) if weak_model else []
+    log.info("CRAG [escalation] hyde n=%d q=%.60s", len(paraphrases), query_norm)
+
+    # 2. Multi-search
+    direct_k = cfg.get("direct_k", settings.direct_k)
+    hyde_k = cfg.get("hyde_k", settings.hyde_k)
+    filter_spec = None  # có thể thêm từ state nếu cần
+    rank_lists = multi_search(
+        query_norm=query_norm,
+        paraphrases=paraphrases,
+        direct_k=direct_k,
+        hyde_k=hyde_k,
+        filter=filter_spec,
+        retriever=retriever,
+    )
+
+    # 3. RRF fusion
+    rrf_k = cfg.get("rrf_k", settings.rrf_k)
+    fused_k = cfg.get("fused_k", settings.fused_k)
+    fused = rrf_fuse(rank_lists, rrf_k=rrf_k, fused_k=fused_k)
+
+    # 4. Parent expand
+    top_parents = cfg.get("top_parents", settings.top_parents)
+    max_child = cfg.get("max_child", settings.max_child_per_parent)
+    expanded = parent_expand(fused, top_parents, max_child)
+
+    # 5. Rerank
+    reranked = reranker(query_norm, expanded, reranker_obj)
+    top_n = cfg.get("top_n", settings.top_n)
+    top = reranked[:top_n]
+
+    # Build context_text & artifact similar to pipeline
+    from app.services.rag.context import build_context
+    top_docs = [doc for doc, _ in top]
+    context_text = build_context(top_docs)
+    citations = []
+    for doc, score in top:
+        m = doc.metadata
+        extra = assets.resolve_for_chunk(m, max_table_rows) if assets else {}
+        citation = {k: v for k, v in m.items() if k not in ("images", "tables")}
+        citation["rerank_score"] = float(score)
+        citation["images"] = extra.get("images", [])
+        citation["tables"] = extra.get("tables", [])
+        citations.append(citation)
+
+    artifact = {
+        "query_norm": query_norm,
+        "paraphrases": paraphrases,
+        "branch": "hyde_fallback",
+        "citations": citations,
+        "stage1_top1": 0.0,
+        "stage1_mean": 0.0,
+    }
+
+    return {
+        "context_text": context_text,
+        "artifact": artifact,
+        "citations": citations,
     }
 

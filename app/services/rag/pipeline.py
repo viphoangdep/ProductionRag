@@ -7,11 +7,11 @@ from typing import Any
 
 from app.core.config import settings
 from app.services.rag.context import build_context, depth_of
+from app.core.langgraph.tools import hyde_paraphrase, multi_search, rrf_fuse, parent_expand, reranker
 from app.services.rag.types import RAGRuntimeContext, SearchFilter
 from app.services.rag.fusion import (
     aggregate_parents,
     is_evidence_sufficient,
-    rrf_fuse,
     top_parents_expand,
 )
 from app.utils.string_util import normalize_ws
@@ -103,6 +103,7 @@ class RAGPipeline:
         max_child = cfg.get("max_child", settings.max_child_per_parent)
         top_n = cfg.get("top_n", settings.top_n)
         max_table_rows = cfg.get("max_table_rows", settings.max_table_rows)
+        n_paraphrases = cfg.get("n_paraphrases", getattr(settings, "n_paraphrases", 3))
 
         query_norm = normalize_ws(query)
         cache = ctx.search_cache if isinstance(ctx, RAGRuntimeContext) else ctx.get("search_cache")
@@ -148,24 +149,36 @@ class RAGPipeline:
                 cache[cache_key] = res
             return res
 
-        # Stage 2 fallback: HyDE paraphrases -> multi-search -> RRF fusion -> expand -> rerank
+        # Stage 2 fallback (escalation): HyDE paraphrases -> multi-search -> RRF fusion -> expand -> rerank
         log.info(
             "search gate=FALSE -> branch=hyde_fallback top1=%.3f mean=%.3f q=%.60s",
             *stage1,
             query_norm,
         )
-        paraphrase_fn = ctx.paraphrase if isinstance(ctx, RAGRuntimeContext) else ctx["paraphrase"]
-        paraphrases = paraphrase_fn(query_norm) if paraphrase_fn else []
+        weak_model = ctx.weak_model if isinstance(ctx, RAGRuntimeContext) else ctx.get("weak_model")
+
+        # 1. HyDE paraphrases
+        paraphrases = hyde_paraphrase(query_norm, n_paraphrases, weak_model) if weak_model else []
         log.info("search hyde n=%d q=%.60s", len(paraphrases), query_norm)
 
-        rank_lists = {"__base__": base}
-        for q in paraphrases:
-            rank_lists[q] = retriever.search(q, hyde_k, filter=filter_spec)
+        # 2. Multi-search (original + paraphrases)
+        rank_lists = multi_search(
+            query_norm=query_norm,
+            paraphrases=paraphrases,
+            direct_k=direct_k,
+            hyde_k=hyde_k,
+            filter=filter_spec,
+            retriever=retriever,
+        )
 
+        # 3. RRF fusion
         fused = rrf_fuse(rank_lists, rrf_k=rrf_k, fused_k=fused_k)
-        groups, parent_scores = aggregate_parents(fused)
-        expanded = top_parents_expand(groups, parent_scores, top_parents, max_child)
-        reranked = reranker.rerank(query_norm, expanded)
+
+        # 4. Parent expand
+        expanded = parent_expand(fused, top_parents, max_child)
+
+        # 5. Rerank
+        reranked = reranker(query_norm, expanded, reranker)
         top = reranked[:top_n]
         fs = [float(x[1]) for x in top]
         log.info(
